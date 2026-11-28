@@ -1072,6 +1072,7 @@
       if (document.visibilityState !== "visible") return;
       fetchEntryMode();
       refreshManualDate();
+      recheckSignIn();
     });
   });
 
@@ -1795,6 +1796,16 @@
     if (signInRequired || !snoozed || !workerName) setTimeout(() => openSignIn(), 400);
   }
 
+  // The app is often resumed rather than reloaded. If someone isn't signed in,
+  // check again whether sign-in has become required (or a save was refused).
+  async function recheckSignIn() {
+    if (isSignedIn() || document.getElementById("signin-modal").classList.contains("open")) return;
+    try {
+      const { data, error } = await sb.rpc("sign_in_required");
+      if (!error && data === true) { signInRequired = true; openSignIn(); }
+    } catch (err) { /* offline: try again next time */ }
+  }
+
   async function loadMe() {
     const { data, error } = await sb.rpc("whoami");
     if (error) throw new Error(error.message);
@@ -2139,6 +2150,7 @@
         resetManualForm();
       } else {
         toast("Error: " + (res.error || "Unknown"), "error");
+        recheckSignIn();
       }
     } catch (err) {
       toast("Could not reach server. Check connection.", "error");
@@ -2635,6 +2647,7 @@
           resetAfterSubmit();
         } else {
           toast("Error: " + (res.error || "Unknown"), "error");
+          recheckSignIn();
         }
       } else {
         // One logTime call per split using actual start/end times
@@ -2657,6 +2670,7 @@
           resetAfterSubmit();
         } else {
           toast("Some entries failed to save.", "error");
+          recheckSignIn();
         }
       }
     } catch (err) {
