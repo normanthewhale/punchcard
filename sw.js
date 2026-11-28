@@ -1,4 +1,4 @@
-const CACHE = "punchcard-3995b24"; // replaced with commit SHA by CI
+const CACHE = "punchcard-b74cc0a"; // replaced with commit SHA by CI
 const ASSETS = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
