@@ -147,7 +147,7 @@
 
     /* ── Form fields ── */
     label { display: block; font-size: 13px; font-weight: 500; color: var(--text2); margin-bottom: 6px; }
-    select, textarea, input[type="text"], input[type="time"], input[type="date"] {
+    select, textarea, input[type="text"], input[type="email"], input[type="time"], input[type="date"] {
       width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 10px;
       color: var(--text); font-size: 16px; padding: 12px 14px; margin-bottom: 16px;
       outline: none; appearance: none; -webkit-appearance: none; font-family: inherit; transition: border-color .2s;
@@ -399,6 +399,18 @@
     .admin-rate-row select { width:auto; margin-bottom:0; font-size:13px; padding:7px 10px; flex-shrink:0; }
     .admin-rate-row input { flex:1; min-width:0; margin-bottom:0; font-size:14px; padding:7px 10px; }
     .admin-rate-row .dur-unit { font-size:14px; }
+    .admin-acct-row { display:flex; align-items:center; gap:8px; padding:6px 6px 0; flex-wrap:wrap; }
+    .admin-acct-row input[type=email] { flex:1 1 180px; min-width:0; margin-bottom:0; font-size:14px; padding:7px 10px; }
+    .admin-acct-row select { width:auto; margin-bottom:0; font-size:13px; padding:7px 10px; }
+    .admin-acct-row label.inline { display:flex; align-items:center; gap:4px; margin:0; font-size:12px; color:var(--text2); text-transform:none; letter-spacing:0; }
+    .acct-badge { flex-shrink:0; font-size:10px; font-weight:600; padding:2px 7px; border-radius:10px; border:1px solid var(--border); }
+    .acct-badge.linked  { color:var(--green); border-color:var(--green); }
+    .acct-badge.pending { color:var(--text3); }
+    .admin-worker-block.inactive { opacity:0.55; }
+    .house-badge { flex-shrink:0; font-size:10px; font-weight:600; padding:2px 7px; border-radius:10px; color:var(--orange); border:1px solid var(--orange); }
+    .signin-msg { font-size:14px; color:var(--text2); line-height:1.5; margin-bottom:14px; }
+    .signin-err { font-size:13px; color:var(--red); margin:-6px 0 12px; min-height:1em; }
+    #signin-code { font-size:24px; letter-spacing:0.3em; text-align:center; }
     .admin-rate-save { flex-shrink:0; background:none; border:1px solid var(--border); border-radius:8px; color:var(--text2); font-size:13px; font-weight:500; padding:7px 10px; cursor:pointer; transition:border-color .15s, color .15s; }
     .admin-rate-save:hover { border-color:var(--orange); color:var(--orange); }
 
@@ -776,8 +788,10 @@
       <div class="card">
         <div class="admin-section-hd">
           <span class="card-title" style="margin-bottom:0;">Workers</span>
+          <button class="btn-add-split" id="admin-add-worker-btn" style="display:none;width:auto;padding:5px 12px;margin:0;font-size:12px;" onclick="adminAddWorker()">＋ Add</button>
         </div>
-        <p class="admin-hint">Timer = clock in/out. Manual = enters time spent by hand (for short tasks). The pay rate set here is what Payroll and reports use. A worker appears here after saving their profile in the app.</p>
+        <p class="admin-hint">Timer = clock in/out. Manual = enters time spent by hand (for short tasks). The pay rate set here is what Payroll and reports use.</p>
+        <p class="admin-hint" id="admin-acct-hint" style="display:none;">Sign-in: enter the email each person will sign in with, then Save. ✓ Signed in = their phone is linked. Admins see the Admin tab. Unchecking Active hides someone from lists and signs them out of Punchcard; their history is kept.</p>
         <div id="admin-worker-list"></div>
       </div>
 
@@ -829,12 +843,48 @@
 
 </div><!-- /app -->
 
+<!-- Sign-in modal -->
+<div class="modal-bg" id="signin-modal" role="dialog" aria-modal="true" aria-labelledby="signin-title">
+  <div class="modal modal-scroll">
+    <h2 id="signin-title">Sign in</h2>
+
+    <div id="signin-step-email">
+      <p class="signin-msg">Enter your email and we'll send you a sign-in code. You only need to do this once on this phone.</p>
+      <label for="signin-email">Email</label>
+      <input type="email" id="signin-email" autocomplete="email" inputmode="email" placeholder="you@example.com"
+             onkeydown="if(event.key==='Enter') sendSignInCode()" />
+      <div class="signin-err" id="signin-err-email"></div>
+      <button class="btn btn-submit" id="signin-send-btn" onclick="sendSignInCode()">Send code</button>
+    </div>
+
+    <div id="signin-step-code" style="display:none;">
+      <p class="signin-msg">We sent a code to <strong id="signin-sent-to"></strong>. Check your email (and spam folder) and enter it below.</p>
+      <label for="signin-code">Code</label>
+      <input type="text" id="signin-code" autocomplete="one-time-code" inputmode="numeric" maxlength="10" placeholder="••••••"
+             onkeydown="if(event.key==='Enter') verifySignInCode()" />
+      <div class="signin-err" id="signin-err-code"></div>
+      <button class="btn btn-submit" id="signin-verify-btn" onclick="verifySignInCode()">Sign in</button>
+      <button class="btn btn-secondary" style="margin-top:10px;" onclick="showSignInStep('email')">Use a different email</button>
+    </div>
+
+    <div id="signin-step-unlinked" style="display:none;">
+      <p class="signin-msg">You're signed in as <strong id="signin-unlinked-email"></strong>, but this email hasn't been set up in Punchcard yet. Ask your admin to add it, then tap Try again.</p>
+      <button class="btn btn-submit" onclick="retryLink()">Try again</button>
+      <button class="btn btn-secondary" style="margin-top:10px;" onclick="signOut()">Sign out</button>
+    </div>
+
+    <button class="btn btn-secondary" id="signin-later-btn" style="margin-top:10px;" onclick="signInLater()">Not now</button>
+  </div>
+</div>
+
 <!-- Worker / Profile modal -->
 <div class="modal-bg" id="worker-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <div class="modal modal-scroll">
     <h2 id="modal-title">Your profile</h2>
     <label for="worker-input">Your name</label>
     <input type="text" id="worker-input" placeholder="e.g. Mike, Sarah…" autocomplete="name" style="font-size:18px;" />
+    <p id="profile-account-note" style="display:none; font-size:12px; color:var(--text3); margin:-10px 0 14px; line-height:1.4;"></p>
+    <button class="btn btn-secondary" id="profile-signin-btn" style="display:none; margin-bottom:14px;" onclick="closeWorkerModal(); openSignIn()">Sign in with email</button>
 
     <!-- Rate settings -->
     <div style="margin-top:4px; padding-top:16px; border-top:1px solid var(--border); margin-bottom:4px;">
@@ -873,8 +923,10 @@
     <button class="btn btn-submit" onclick="saveWorkerName()">Save</button>
     <button class="btn btn-secondary" style="margin-top:10px;" onclick="closeWorkerModal()">Cancel</button>
 
-    <!-- Admin access -->
-    <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+    <button class="btn btn-secondary" id="profile-signout-btn" style="display:none; margin-top:10px;" onclick="signOut()">Sign out</button>
+
+    <!-- Admin access (old passcode; only shown when not signed in) -->
+    <div id="admin-access-wrap" style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
       <button id="admin-toggle-btn" onclick="toggleAdminSection()" style="background:none; border:none; color:var(--text3); font-size:12px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; cursor:pointer; padding:0; display:flex; align-items:center; gap:6px;">
         <span id="admin-toggle-icon">▸</span> Admin access
       </button>
@@ -940,6 +992,11 @@
   let workerName       = localStorage.getItem("ft_worker") || "";
   let adminCode        = localStorage.getItem("ft_admin_code") || "";
   let isAdminMode      = false;
+  let me               = null;   // signed-in account from whoami(): { linked, id, name, role, entry_mode, email }
+  let signInRequired   = false;
+
+  const isSignedIn  = () => !!(me && me.linked);
+  const isAdminUser = () => isSignedIn() ? me.role === "admin" : !!adminCode;
   let allProjects      = [];
   let allLogs          = [];
   let selectedCategory = "";
@@ -976,9 +1033,7 @@
     updateAdminTabVisibility();
     initManualForm();
     toggleCurrentWeek(); // default to current week on startup
-    if (!workerName) setTimeout(openWorkerModal, 600);
-
-    fetchProjects();
+    initAuth().finally(fetchProjects);
 
     const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     if (!isStandalone) {
@@ -1053,7 +1108,7 @@
   let adminExtraCats = [];
 
   function updateAdminTabVisibility() {
-    const show = !!adminCode;
+    const show = isAdminUser();
     document.getElementById("tab-admin").style.display = show ? "" : "none";
     if (!show && document.getElementById("screen-admin").classList.contains("active")) {
       switchTab("clock");
@@ -1075,8 +1130,8 @@
     const wSel  = document.getElementById("ae-worker");
     const prevW = wSel.value;
     wSel.innerHTML = `<option value="">Select a worker…</option>` +
-      adminWorkers.map(w => `<option value="${esc(w.name)}">${esc(w.name)}</option>`).join("");
-    if (prevW && adminWorkers.some(w => w.name === prevW)) wSel.value = prevW;
+      pickableWorkers().map(w => `<option value="${esc(w.name)}">${esc(w.name)}</option>`).join("");
+    if (prevW && pickableWorkers().some(w => w.name === prevW)) wSel.value = prevW;
 
     const dateEl = document.getElementById("ae-date");
     dateEl.max = localDateISO(new Date());
@@ -1191,8 +1246,8 @@
     const sel  = document.getElementById("pay-worker");
     const prev = sel.value;
     sel.innerHTML = `<option value="">Select a worker…</option>` +
-      adminWorkers.map(w => `<option value="${esc(w.name)}">${esc(w.name)}</option>`).join("");
-    if (prev && adminWorkers.some(w => w.name === prev)) sel.value = prev;
+      pickableWorkers().map(w => `<option value="${esc(w.name)}">${esc(w.name)}</option>`).join("");
+    if (prev && pickableWorkers().some(w => w.name === prev)) sel.value = prev;
   }
 
   async function loadPayrollWorker() {
@@ -1343,12 +1398,21 @@
   // ── Workers (entry mode) ──────────────────────────────────────────────────
   let adminWorkers = [];
 
+  // Workers shown in pickers (payroll, add entry): hides deactivated people
+  const pickableWorkers = () => adminWorkers.filter(w => w.active !== false);
+
   async function refreshAdminWorkers() {
+    const signed = isSignedIn();
+    document.getElementById("admin-add-worker-btn").style.display = signed ? "" : "none";
+    document.getElementById("admin-acct-hint").style.display      = signed ? "" : "none";
     try {
-      const res = await apiFetch({ action: "getWorkerModes" });
+      const res = signed
+        ? await apiFetch({ action: "adminListWorkers", adminCode })
+        : await apiFetch({ action: "getWorkerModes" });
       adminWorkers = res.workers;
       renderAdminWorkers();
       populatePayrollWorkers();
+      initAdminEntryForm();
     } catch (err) {
       document.getElementById("admin-worker-list").innerHTML =
         '<p style="color:var(--text3);font-size:13px;padding:4px 6px;">Could not load workers.</p>';
@@ -1361,12 +1425,27 @@
       list.innerHTML = '<p style="color:var(--text3);font-size:13px;padding:4px 6px;">No workers yet.</p>';
       return;
     }
+    const signed = isSignedIn();
     list.innerHTML = adminWorkers.map((w, i) => {
       const r = payrollRates[w.name] || { rateType: "hourly", rateAmount: 0 };
+      const acct = !signed ? "" : `
+        <div class="admin-acct-row">
+          <input type="email" id="acct-email-${i}" placeholder="Sign-in email" aria-label="Sign-in email"
+                 value="${esc(w.email || "")}" autocomplete="off" />
+          <select id="acct-role-${i}" aria-label="Role">
+            <option value="crew"${w.role !== "admin" ? " selected" : ""}>Crew</option>
+            <option value="admin"${w.role === "admin" ? " selected" : ""}>Admin</option>
+          </select>
+          <label class="inline"><input type="checkbox" id="acct-active-${i}"${w.active !== false ? " checked" : ""} /> Active</label>
+          <button class="admin-rate-save" onclick="adminSaveAccount(${i})">Save</button>
+        </div>`;
+      const badge = !signed ? "" : w.linked
+        ? `<span class="acct-badge linked">✓ Signed in</span>`
+        : `<span class="acct-badge pending">${w.email ? "Not signed in yet" : "No email"}</span>`;
       return `
-      <div class="admin-worker-block">
+      <div class="admin-worker-block${w.active === false ? " inactive" : ""}">
         <div class="admin-worker-row">
-          <span class="admin-proj-name">${esc(w.name)}</span>
+          <span class="admin-proj-name">${esc(w.name)}</span>${badge}
           <select data-name="${esc(w.name)}" onchange="adminSetWorkerMode(this)">
             <option value="timer"${w.entry_mode !== "manual" ? " selected" : ""}>Timer</option>
             <option value="manual"${w.entry_mode === "manual" ? " selected" : ""}>Manual entry</option>
@@ -1381,9 +1460,42 @@
           <input type="text" id="rate-amt-${i}" inputmode="decimal" placeholder="0.00" aria-label="Rate amount"
                  value="${r.rateAmount > 0 ? esc(String(r.rateAmount)) : ""}" />
           <button class="admin-rate-save" onclick="adminSaveRate(${i})">Save rate</button>
-        </div>
+        </div>${acct}
       </div>`;
     }).join("");
+  }
+
+  async function adminSaveAccount(i) {
+    const w = adminWorkers[i];
+    if (!w) return;
+    const email  = document.getElementById("acct-email-" + i).value.trim().toLowerCase();
+    const role   = document.getElementById("acct-role-" + i).value;
+    const active = document.getElementById("acct-active-" + i).checked;
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("That email doesn't look right.", "error"); return; }
+    if (w.id === me.id && (role !== "admin" || !active) &&
+        !confirm("This removes your own admin access. Continue?")) return;
+    if (w.linked && email !== (w.email || "") &&
+        !confirm(`Changing ${w.name}'s email signs their phone out of Punchcard. They'll sign in again with the new email. Continue?`)) return;
+    try {
+      await apiFetch({ action: "adminSetWorkerAccount", adminCode, workerId: w.id, email, role, active });
+      toast(`${w.name}: saved`, "success");
+      if (w.id === me.id) await loadMe();
+      await refreshAdminWorkers();
+    } catch (err) {
+      toast("Could not save: " + err.message, "error");
+    }
+  }
+
+  async function adminAddWorker() {
+    const name = (prompt("New worker's name (as it should appear in Punchcard):") || "").trim();
+    if (!name) return;
+    try {
+      await apiFetch({ action: "adminAddWorker", adminCode, name });
+      toast(`Added ${name}. Now enter their email and Save.`, "success");
+      await refreshAdminWorkers();
+    } catch (err) {
+      toast("Could not add worker: " + err.message, "error");
+    }
   }
 
   async function adminSaveRate(i) {
@@ -1420,7 +1532,8 @@
 
   async function refreshAdminProjects() {
     try {
-      const res = await apiFetch({ action: "getProjects" });
+      // Signed-in admins also get the private house details (address, lot, status…)
+      const res = await apiFetch({ action: isSignedIn() ? "adminGetHouses" : "getProjects", adminCode });
       adminProjects = res.projects;
       adminEditId   = null;
       adminEditCat  = null;
@@ -1539,6 +1652,7 @@
           <input type="text" id="edit-name-${p.id}" value="${esc(p.name)}" />
           <label>Category</label>
           <input type="text" id="edit-cat-${p.id}" value="${esc(p.category)}" list="admin-cat-list-dl" style="margin-bottom:0;" />
+          ${isSignedIn() ? houseDetailFields(p) : ""}
           <div class="admin-form-btns">
             <button class="admin-form-save" onclick="adminSaveEdit('${p.id}')">Save</button>
             <button class="admin-form-cancel" onclick="adminCancelEdit()">Cancel</button>
@@ -1546,6 +1660,7 @@
         </div>`;
       return `<div class="admin-proj-row">
         <span class="admin-proj-name" title="${esc(p.name)}">${esc(p.name)}</span>
+        ${p.is_construction_house ? `<span class="house-badge" title="Active construction house">${esc(HOUSE_STATUSES[p.status] || "Construction")}</span>` : ""}
         ${adminCatFilter ? "" : `<span class="admin-proj-cat-badge">${esc(p.category)}</span>`}
         <button class="admin-icon-btn" title="Edit" onclick="adminStartEdit('${p.id}')">✎</button>
         <button class="admin-icon-btn del" title="Delete" onclick="adminDeleteProject('${p.id}')">✕</button>
@@ -1589,12 +1704,49 @@
 
   function adminCancelEdit() { adminEditId = null; renderAdminProjects(); }
 
+  const HOUSE_STATUSES = {
+    planning: "Planning", under_construction: "Under construction", punch: "Punch list",
+    listed: "Listed", under_contract: "Under contract", sold: "Sold"
+  };
+
+  function houseDetailFields(p) {
+    return `
+          <label>Address</label>
+          <input type="text" id="edit-addr-${p.id}" value="${esc(p.address || "")}" placeholder="e.g. 114 Kendra Rae Dr" style="margin-bottom:0;" />
+          <div class="field-row">
+            <div>
+              <label>Lot #</label>
+              <input type="text" id="edit-lot-${p.id}" value="${esc(p.lot_number || "")}" placeholder="e.g. 16" style="margin-bottom:0;" />
+            </div>
+            <div>
+              <label>Status</label>
+              <select id="edit-status-${p.id}" style="margin-bottom:0;">
+                <option value="">—</option>
+                ${Object.entries(HOUSE_STATUSES).map(([v, l]) => `<option value="${v}"${p.status === v ? " selected" : ""}>${l}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:10px;text-transform:none;letter-spacing:0;font-size:14px;">
+            <input type="checkbox" id="edit-constr-${p.id}"${p.is_construction_house ? " checked" : ""} style="width:auto;margin:0;" />
+            Active construction house (shows in BuildTrack + punch list)
+          </label>`;
+  }
+
   async function adminSaveEdit(id) {
     const name = document.getElementById("edit-name-" + id).value.trim();
     const cat  = document.getElementById("edit-cat-"  + id).value.trim();
     if (!name || !cat) { alert("Name and category are required."); return; }
     try {
       await apiFetch({ action: "updateProject", adminCode, projectId: id, projectName: name, projectCategory: cat });
+      if (isSignedIn()) {
+        await apiFetch({
+          action: "adminUpdateHouseDetails", adminCode, projectId: id,
+          address:   document.getElementById("edit-addr-"   + id).value,
+          lotNumber: document.getElementById("edit-lot-"    + id).value,
+          status:    document.getElementById("edit-status-" + id).value,
+          isConstructionHouse: document.getElementById("edit-constr-" + id).checked
+        });
+      }
       adminEditId = null;
       await refreshAdminProjects();
       fetchProjects();
@@ -1612,8 +1764,162 @@
     } catch (err) { alert("Could not delete: " + err.message); }
   }
 
+  // ── Sign-in (email code) ──────────────────────────────────────────────────
+  // Runs at startup. Signed in → name, role and entry mode come from the account.
+  // Not signed in → old name-based mode, unless sign-in is required (then the
+  // sign-in screen can't be dismissed).
+  async function initAuth() {
+    try {
+      const { data } = await sb.auth.getSession();
+      if (data && data.session) {
+        try {
+          await loadMe();
+        } catch (err) {
+          // Offline or a hiccup: keep the saved name for now and check again when the app is reopened
+          console.warn("Account check failed:", err);
+          return;
+        }
+        if (!isSignedIn()) openSignIn("unlinked");
+        return;
+      }
+    } catch (err) {
+      console.warn("Session check failed:", err);
+    }
+    try {
+      const { data, error } = await sb.rpc("sign_in_required");
+      if (!error) signInRequired = data === true;
+    } catch (err) { /* function not installed yet: old mode */ }
+
+    const snoozedAt = parseInt(localStorage.getItem("ft_signin_snooze") || "0", 10);
+    const snoozed   = Date.now() - snoozedAt < 12 * 3600 * 1000;
+    if (signInRequired || !snoozed || !workerName) setTimeout(() => openSignIn(), 400);
+  }
+
+  async function loadMe() {
+    const { data, error } = await sb.rpc("whoami");
+    if (error) throw new Error(error.message);
+    me = data;
+    if (!isSignedIn()) return;
+    workerName = me.name;
+    localStorage.setItem("ft_worker", workerName);
+    adminCode = "";                                  // signed-in admins don't use the passcode
+    localStorage.removeItem("ft_admin_code");
+    entryMode = me.entry_mode === "manual" ? "manual" : "timer";
+    localStorage.setItem("ft_entry_mode", entryMode);
+    applyEntryMode();
+    updateWorkerDisplay();
+    updateAdminTabVisibility();
+    if (document.getElementById("screen-history").classList.contains("active")) loadHistory();
+  }
+
+  function openSignIn(step) {
+    const canSkip = !signInRequired && !(me && !me.linked);
+    document.getElementById("signin-later-btn").style.display = canSkip ? "" : "none";
+    showSignInStep(step || "email");
+    document.getElementById("signin-modal").classList.add("open");
+  }
+
+  function closeSignIn() { document.getElementById("signin-modal").classList.remove("open"); }
+
+  function showSignInStep(step) {
+    ["email", "code", "unlinked"].forEach(s =>
+      document.getElementById("signin-step-" + s).style.display = s === step ? "" : "none");
+    document.getElementById("signin-err-email").textContent = "";
+    document.getElementById("signin-err-code").textContent  = "";
+    if (step === "unlinked") document.getElementById("signin-unlinked-email").textContent = (me && me.email) || "";
+    if (step === "email") setTimeout(() => document.getElementById("signin-email").focus(), 300);
+    if (step === "code")  { document.getElementById("signin-code").value = ""; setTimeout(() => document.getElementById("signin-code").focus(), 300); }
+  }
+
+  async function sendSignInCode() {
+    const email = document.getElementById("signin-email").value.trim().toLowerCase();
+    const err   = document.getElementById("signin-err-email");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "Enter a valid email address."; return; }
+    const btn = document.getElementById("signin-send-btn");
+    btn.disabled = true; btn.textContent = "Sending…"; err.textContent = "";
+    try {
+      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+      if (error) throw error;
+      document.getElementById("signin-sent-to").textContent = email;
+      showSignInStep("code");
+    } catch (e) {
+      err.textContent = /rate|seconds/i.test(e.message || "")
+        ? "Please wait a minute before asking for another code."
+        : "Couldn't send the code: " + (e.message || e);
+    } finally {
+      btn.disabled = false; btn.textContent = "Send code";
+    }
+  }
+
+  async function verifySignInCode() {
+    const email = document.getElementById("signin-sent-to").textContent;
+    const token = document.getElementById("signin-code").value.replace(/\D/g, "");
+    const err   = document.getElementById("signin-err-code");
+    if (token.length < 6) { err.textContent = "Enter the code from the email."; return; }
+    const btn = document.getElementById("signin-verify-btn");
+    btn.disabled = true; btn.textContent = "Checking…"; err.textContent = "";
+    try {
+      const { error } = await sb.auth.verifyOtp({ email, token, type: "email" });
+      if (error) throw error;
+      await loadMe();
+      if (isSignedIn()) {
+        closeSignIn();
+        localStorage.removeItem("ft_signin_snooze");
+        toast(`Signed in as ${me.name} 👋`, "success");
+        fetchProjects().catch(() => {});
+      } else {
+        showSignInStep("unlinked");
+        document.getElementById("signin-later-btn").style.display = "none";
+      }
+    } catch (e) {
+      err.textContent = /expired|invalid/i.test(e.message || "")
+        ? "That code is wrong or expired. Check the newest email, or go back and send a new code."
+        : "Couldn't sign in: " + (e.message || e);
+    } finally {
+      btn.disabled = false; btn.textContent = "Sign in";
+    }
+  }
+
+  async function retryLink() {
+    try {
+      await loadMe();
+      if (isSignedIn()) { closeSignIn(); toast(`Signed in as ${me.name} 👋`, "success"); fetchProjects().catch(() => {}); }
+      else toast("Still not set up. Ask your admin to add " + (me && me.email || "your email") + ".", "error");
+    } catch (e) { toast("Couldn't check: " + e.message, "error"); }
+  }
+
+  function signInLater() {
+    localStorage.setItem("ft_signin_snooze", String(Date.now()));
+    closeSignIn();
+    if (!workerName) setTimeout(openWorkerModal, 300);
+  }
+
+  async function signOut() {
+    if (startTimestamp && !confirm("You're clocked in. Sign out anyway? Your timer keeps running on this phone.")) return;
+    try { await sb.auth.signOut(); } catch (e) { /* signed out locally regardless */ }
+    me = null;
+    workerName = "";
+    localStorage.removeItem("ft_worker");
+    localStorage.removeItem("ft_signin_snooze");
+    updateWorkerDisplay();
+    updateAdminTabVisibility();
+    closeWorkerModal();
+    switchTab("clock");
+    openSignIn();
+  }
+
   // ── Worker name ───────────────────────────────────────────────────────────
   function openWorkerModal() {
+    const signed = isSignedIn();
+    const nameEl = document.getElementById("worker-input");
+    nameEl.readOnly = signed;
+    nameEl.style.opacity = signed ? "0.7" : "";
+    const note = document.getElementById("profile-account-note");
+    note.style.display = signed ? "" : "none";
+    note.textContent   = signed ? `Signed in as ${me.email}${me.role === "admin" ? " (admin)" : ""}. Your name comes from your account.` : "";
+    document.getElementById("profile-signout-btn").style.display = signed ? "" : "none";
+    document.getElementById("profile-signin-btn").style.display  = signed ? "none" : "";
+    document.getElementById("admin-access-wrap").style.display   = signed ? "none" : "";
     document.getElementById("worker-input").value      = workerName;
     document.getElementById("admin-input").value       = adminCode;
     document.getElementById("rate-type-select").value  = rateType;
@@ -1640,7 +1946,7 @@
   }
 
   function saveWorkerName() {
-    const val = document.getElementById("worker-input").value.trim();
+    const val = isSignedIn() ? me.name : document.getElementById("worker-input").value.trim();
     if (!val) { toast("Please enter your name.", "error"); return; }
     const code    = document.getElementById("admin-input").value.trim();
     const rType   = document.getElementById("rate-type-select").value;
@@ -1665,9 +1971,11 @@
     closeWorkerModal();
     toast("Saved! 👋", "success");
 
-    apiFetch({ action: "ensureWorker", workerName: val })
-      .catch(err => console.warn("Worker registration failed:", err))
-      .then(fetchEntryMode);
+    if (!isSignedIn()) {
+      apiFetch({ action: "ensureWorker", workerName: val })
+        .catch(err => console.warn("Worker registration failed:", err))
+        .then(fetchEntryMode);
+    }
 
     if (document.getElementById("screen-history").classList.contains("active")) {
       loadHistory();
@@ -2823,6 +3131,8 @@
         return await supabaseAction(params);
       } catch (err) {
         lastErr = err;
+        // Only retry connection problems; an answer from the database won't change on retry
+        if (!/fetch|network|timeout|load failed|connection/i.test(err && err.message || "")) break;
       }
     }
     throw lastErr;
@@ -2869,7 +3179,9 @@
     // ── Get logs ──────────────────────────────────────────────────────────────
     if (action === "getLogs") {
       let isAdmin = false;
-      if (params.adminCode) {
+      if (isSignedIn()) {
+        isAdmin = me.role === "admin";       // the database only returns what this account may see
+      } else if (params.adminCode) {
         const { error: authErr } = await sb.rpc("get_worker_rates", { admin_code: params.adminCode });
         isAdmin = !authErr;
       }
@@ -3030,6 +3342,44 @@
     if (action === "deleteProject") {
       const { data, error } = await sb.rpc("delete_project", {
         admin_code: params.adminCode, project_id: params.projectId
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    }
+
+    // ── Sign-in era admin tools ───────────────────────────────────────────────
+    if (action === "adminListWorkers") {
+      const { data, error } = await sb.rpc("admin_list_workers", { admin_code: params.adminCode || "" });
+      if (error) throw new Error(error.message);
+      return { workers: data || [] };
+    }
+
+    if (action === "adminSetWorkerAccount") {
+      const { data, error } = await sb.rpc("admin_set_worker_account", {
+        admin_code: params.adminCode || "", p_worker_id: params.workerId,
+        p_email: params.email || "", p_role: params.role, p_active: params.active
+      });
+      if (error) throw new Error(error.message);
+      return data;
+    }
+
+    if (action === "adminAddWorker") {
+      const { data, error } = await sb.rpc("admin_add_worker", { admin_code: params.adminCode || "", p_name: params.name });
+      if (error) throw new Error(error.message);
+      return data;
+    }
+
+    if (action === "adminGetHouses") {
+      const { data, error } = await sb.rpc("admin_get_houses", { admin_code: params.adminCode || "" });
+      if (error) throw new Error(error.message);
+      return { projects: data || [] };
+    }
+
+    if (action === "adminUpdateHouseDetails") {
+      const { data, error } = await sb.rpc("admin_update_house_details", {
+        admin_code: params.adminCode || "", p_project_id: params.projectId,
+        p_address: params.address || "", p_lot_number: params.lotNumber || "",
+        p_status: params.status || "", p_is_construction_house: !!params.isConstructionHouse
       });
       if (error) throw new Error(error.message);
       return data;
